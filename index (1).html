@@ -1,0 +1,79 @@
+<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>התקציב שלי</title>
+<meta name="claude:search" content="אפליקציית תקציב חודשי בעברית. מזינים הכנסות, הוצאות, חיסכון והלוואות ורואים כמה נשאר, עם גרפים לכל חודש ולשנה.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f6f4fb;--card:#fff;--ink:#271f3d;--mut:#716a86;--line:#e4dff0;--fix:#3fa9bd;--var:#d9679f;--sav:#4cab7d;--loan:#8d4a82;--left:#8b7bd0;--bad:#c93a4b;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#171324;--card:#221c33;--ink:#f0edf8;--mut:#a9a2bd;--line:#383050;--bad:#ff7b89;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#171324;--card:#221c33;--ink:#f0edf8;--mut:#a9a2bd;--line:#383050;--bad:#ff7b89;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px Rubik,Arial,sans-serif}
+main{max-width:760px;margin:auto;padding:14px}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px;min-width:0}
+button{cursor:pointer}button.on{background:var(--ink);color:var(--bg)}
+.row{display:flex;gap:6px;align-items:center;margin:6px 0}.row>*{flex:1}.row>.x{flex:0}
+section{background:var(--card);border-radius:14px;padding:14px;margin:12px 0}h2{font-size:16px;margin:0 0 10px}
+.big{font-size:44px;font-weight:700;line-height:1.1}.mut{color:var(--mut);font-size:13px}.bad{color:var(--bad)}
+.flow{display:flex;height:30px;border-radius:8px;overflow:hidden;background:var(--line);margin:14px 0 8px}
+.bar{height:9px;border-radius:5px;background:var(--line);overflow:hidden;margin:3px 0 10px}.bar i{display:block;height:100%}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:6px}
+.split{display:flex;justify-content:space-between;gap:8px}
+.year{display:flex;gap:3px;height:150px;align-items:flex-end}.year button{flex:1;padding:0;border:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;font-size:11px}.year i{display:block}
+main{max-width:1200px}
+.months{position:sticky;top:env(safe-area-inset-top,0);z-index:2;background:var(--bg);display:flex;gap:4px;overflow-x:auto;padding:8px 0}.months button{flex:1 0 auto}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:8px 0}.kpi div{background:var(--card);border-radius:12px;padding:12px;border-top:4px solid var(--left)}.kpi b{display:block;font-size:24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:12px;align-items:start}.grid section{margin:0;overflow-x:auto}
+.donut{width:170px;height:170px;border-radius:50%;margin:auto;-webkit-mask:radial-gradient(circle,#0000 52px,#000 53px);mask:radial-gradient(circle,#0000 52px,#000 53px)}
+.cols{display:flex;gap:6px;height:150px;align-items:flex-end}.cols>span{flex:1;display:flex;gap:2px;align-items:flex-end;justify-content:center;height:100%;position:relative}.cols i{width:42%;border-radius:3px 3px 0 0}
+.tiny{font-size:11px;text-align:center}.row input,.row select{padding:6px;width:100%}.scroll{max-height:360px;overflow:auto}
+</style></head><body><main><div class="months" id="months"></div><div class="mut" id="status">טוען…</div><div id="view"></div><div class="row"><button id="exp">הורדת גיבוי</button><label class="mut">טעינת גיבוי <input type="file" id="imp" accept=".json"></label></div></main><script>
+const $=s=>document.querySelector(s),f=n=>"₪"+(+n||0).toLocaleString("he-IL",{maximumFractionDigits:2}),esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const cats=["דלק","אוכל ומסעדות","אוכל לאימון - סופר","כביש 6","ברים","קניות (בגדים, נעליים)","משיכות מזומן","העברות (אינטרנט/דיגיטל)","עמלות ומיסי בנק","אחר / לא מסווג"];
+let data={},col=null,ready=false,tab="over",m=new Date().toISOString().slice(0,7),busy={},dirty={};
+const blank=()=>({open:0,income:[],fixed:[],budget:cats.map(n=>({n,b:0})),tx:[],save:[],loans:[]});
+const s=(a,k)=>a.reduce((t,x)=>t+(+x[k]||0),0);
+function calc(d){const act=s(d.income,"a"),c={est:!act,inc:act||s(d.income,"e"),fix:s(d.fixed,"a"),vr:s(d.tx,"a"),sav:s(d.save,"a"),loan:s(d.loans,"pay")};c.out=c.fix+c.vr+c.sav+c.loan;c.left=c.inc-c.out;c.plan=c.inc-c.fix-c.loan-s(d.budget,"b")-s(d.save,"b");return c}
+async function save(k=m){const st=$("#status");if(!col){try{localStorage.setItem("budget",JSON.stringify(data))}catch(e){}return}
+dirty[k]=1;if(busy[k])return;busy[k]=1;while(dirty[k]){dirty[k]=0;try{await col.doc(k).set(data[k]);st.textContent="נשמר"}catch(e){st.textContent="השמירה נכשלה, נסה לשנות שוב";}}busy[k]=0}
+const parts=[["קבועות","fix","fix"],["משתנות","vr","var"],["חיסכון","sav","sav"],["הלוואות והו״ק","loan","loan"]];
+const names=["ינו","פבר","מרץ","אפר","מאי","יוני","יולי","אוג","ספט","אוק","נוב","דצמ"];
+const copy=o=>JSON.parse(JSON.stringify(o)),after=k=>{let[y,n]=k.split("-").map(Number);if(++n>12){n=1;y++}return y+"-"+String(n).padStart(2,"0")};
+function roll(d){const c=copy(d);c.open=Math.round(((+d.open||0)+calc(d).left)*100)/100;c.tx=[];c.income.forEach(x=>x.a=0);c.save.forEach(x=>x.a=0);c.loans.forEach(x=>x.paid=(+x.paid||0)+1);c.loans=c.loans.filter(x=>!+x.total||x.paid<=+x.total);return c}
+function get(k){if(data[k])return data[k];let p=Object.keys(data).filter(x=>x<k).sort().pop();if(!p)return blank();let d=data[p];while(p<k){p=after(p);d=data[p]||roll(d)}return d}
+function edit(){return data[m]||(data[m]=copy(get(m)))}
+function commit(kind){save();for(const k of Object.keys(data).filter(x=>x>m).sort()){let[y,n]=k.split("-").map(Number);const prev=n>1?y+"-"+String(n-1).padStart(2,"0"):(y-1)+"-12",r=roll(get(prev));data[k].open=r.open;if(kind=="fixed"||kind=="loans")data[k][kind]=r[kind];save(k)}}
+const inp=(k,i,f,v,num,l)=>`<input data-k="${k}" data-i="${i}" data-f="${f}" aria-label="${l}" value="${esc(v)}" ${num?'type="number" step="any" inputmode="decimal"':""}>`;
+const del=(k,i)=>`<button class="x" data-del="${k}" data-i="${i}" aria-label="מחיקה">✕</button>`;
+const spec={fixed:["הוצאות קבועות",[["n","שם"],["a","סכום",1]]],loans:["הלוואות והוראות קבע",[["n","שם"],["pay","לחודש",1],["paid","תשלום",1],["total","מתוך",1]]],income:["הכנסות",[["n","מקור"],["e","משוער",1],["a","בפועל",1]]],save:["חיסכון והשקעות",[["n","סוג"],["b","תקציב",1],["a","הופקד",1]]]};
+function table(k,d){const[t,c]=spec[k];return `<section><h2>${t}</h2><div class="row mut">${c.map(x=>`<span>${x[1]}</span>`).join("")}<span class="x" style="width:34px"></span></div>${d[k].map((r,i)=>`<div class="row">${c.map(x=>inp(k,i,x[0],r[x[0]],x[2],x[1])).join("")}${del(k,i)}</div>${k=="loans"&&+r.total?`<div class="mut">תשלום ${+r.paid} מתוך ${+r.total}, נשארו ${Math.max(r.total-r.paid,0)}</div><div class="bar"><i style="width:${Math.min(r.paid/r.total*100,100)}%;background:var(--loan)"></i></div>`:""}`).join("")}<button data-add="${k}">הוספת שורה</button></section>`}
+function view(){const d=get(m),c=calc(d),tot=Math.max(c.fix+c.vr+c.sav+c.loan,c.inc,1);let at=0;
+const stops=parts.map(p=>{const s0=at;at+=c[p[1]]/tot*100;return `var(--${p[2]}) ${s0}% ${at}%`}).join(",");
+const cats2=[...new Set([...d.budget.map(x=>x.n),...d.tx.map(x=>x.c)])],rows=cats2.map(n=>({n,i:d.budget.findIndex(x=>x.n==n),b:s(d.budget.filter(x=>x.n==n),"b"),a:s(d.tx.filter(x=>x.c==n),"a")})),used=rows.filter(r=>r.a||r.b),mx=Math.max(1,...used.map(r=>Math.max(r.a,r.b)));
+const y=m.slice(0,4),year=names.map((n,i)=>{const k=y+"-"+String(i+1).padStart(2,"0");return{k,n,c:calc(get(k))}}),ym=Math.max(1,...year.map(x=>x.c.out));
+$("#view").innerHTML=`<div class="kpi">${[["נשאר בסוף החודש",c.left],[c.est?"הכנסות (משוער)":"הכנסות בפועל",c.inc],["סה״כ הוצאות",c.out],["נשאר לתקצב",c.plan],["צפי עו״ש",(+d.open||0)+c.left]].map(x=>`<div>${x[0]}<b class="${x[1]<0?"bad":""}">${f(x[1])}</b></div>`).join("")}</div>
+<section><h2>הוצאה חדשה</h2><div class="row" style="flex-wrap:wrap"><input id="ta" type="number" step="any" inputmode="decimal" placeholder="סכום ₪"><select id="tc" aria-label="קטגוריה">${d.budget.map(x=>`<option>${esc(x.n)}</option>`).join("")}</select><input id="td" type="date" aria-label="תאריך" value="${today().startsWith(m)?today():m+"-01"}"><input id="tt" placeholder="הערה"><button id="addtx" class="on">הוספה</button></div></section>
+<div class="grid">
+<section><h2>מבט על</h2><div class="donut" style="background:conic-gradient(${stops},var(--line) ${at}% 100%)"></div>${parts.map(p=>`<div class="split"><span><i class="dot" style="background:var(--${p[2]})"></i>${p[0]}</span><b>${f(c[p[1]])}</b></div>`).join("")}</section>
+<section><h2>תקציב מול בפועל</h2><div class="mut"><i class="dot" style="background:var(--line)"></i>תקציב <i class="dot" style="background:var(--var)"></i>בפועל</div><div class="cols">${used.map(r=>`<span title="${esc(r.n)}: ${f(r.a)} / ${f(r.b)}"><i style="height:${r.b/mx*100}%;background:var(--line)"></i><i style="height:${r.a/mx*100}%;background:var(--${r.a>r.b?"bad":"var"})"></i></span>`).join("")}</div><div class="cols" style="height:auto;align-items:flex-start">${used.map(r=>`<span class="tiny" style="display:block">${esc(r.n)}</span>`).join("")}</div></section>
+<section><h2>${y} לפי חודשים</h2><div class="year">${year.map((x,i)=>`<button data-m="${x.k}" aria-label="${x.n}: ${f(x.c.out)}">${parts.map(p=>`<i style="height:${x.c[p[1]]/ym*120}px;background:var(--${p[2]})"></i>`).join("")}${i+1}</button>`).join("")}</div></section>
+<section><h2>הוצאות משתנות</h2><div class="row mut"><span>קטגוריה</span><span>תקציב</span><span>בפועל</span><span>הפרש</span></div>${rows.map(r=>`<div class="row"><span>${esc(r.n)}</span>${r.i<0?"<span>0</span>":inp("budget",r.i,"b",r.b,1,"תקציב "+r.n)}<span>${f(r.a)}</span><span class="${r.a>r.b?"bad":""}" dir="ltr">${f(r.b-r.a)}</span></div>`).join("")}</section>
+<section><h2>מעקב הוצאות</h2><div class="scroll">${d.tx.map((x,i)=>[x,i]).sort((p,q)=>q[0].d.localeCompare(p[0].d)).map(([x,i])=>`<div class="row"><span>${esc(x.c)}<div class="mut">${esc(x.d.split("-").reverse().join("/"))} ${esc(x.t)}</div></span>${inp("tx",i,"a",x.a,1,"סכום")}${del("tx",i)}</div>`).join("")||"עוד אין הוצאות בחודש הזה."}</div></section>
+${Object.keys(spec).map(k=>table(k,d)).join("")}
+<section><h2>עו״ש בתחילת החודש</h2><input type="number" step="any" id="open" aria-label="יתרת פתיחה" value="${esc(d.open)}"></section></div>`}
+const today=()=>new Date().toLocaleDateString("en-CA");
+function render(){const y=+m.slice(0,4),el=document.activeElement,q=el&&el.dataset,key=q&&q.k?`[data-k="${q.k}"][data-i="${q.i}"][data-f="${q.f}"]`:null;
+$("#months").innerHTML=`<button data-m="${y-1}-12">${y-1}</button>`+names.map((n,i)=>{const k=y+"-"+String(i+1).padStart(2,"0");return `<button data-m="${k}" class="${k==m?"on":""}">${n}</button>`}).join("")+`<button data-m="${y+1}-01">${y+1}</button>`;
+if(ready){view();if(key){const n=$(key);n&&n.focus({preventScroll:true})}}}
+document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||!ready)return;const q=b.dataset;
+if(q.m){m=q.m;render()}
+if(q.add){edit()[q.add].push({n:""});commit(q.add);render()}
+if(q.del){if(!b.dataset.sure){b.dataset.sure=1;b.textContent="למחוק?";return}edit()[q.del].splice(q.i,1);commit(q.del);render()}
+if(b.id=="addtx"){const a=+$("#ta").value;if(!a){$("#ta").focus();return}const t={a,c:$("#tc").value,d:$("#td").value||m+"-01",t:$("#tt").value};m=t.d.slice(0,7);edit().tx.push(t);commit("tx");render()}});
+document.addEventListener("change",e=>{const t=e.target,q=t.dataset;if(!ready)return;const v=t.type=="number"?+t.value:t.value;
+if(q.k)edit()[q.k][q.i][q.f]=v;else if(t.id=="open")edit().open=v;else return;commit(q.k);setTimeout(render)});
+function local(){try{data=JSON.parse(localStorage.getItem("budget"))||{}}catch(e){}ready=true;$("#status").textContent="נשמר במכשיר הזה בלבד";render()}
+render();
+(async()=>{try{const db=window.claude&&await claude.use("db"),u=db&&await claude.use("user");if(!u)return local();col=db.collection("data/users/"+await u.id());
+col.onSnapshot(q=>{q.docs.forEach(d=>{if(!busy[d.id])data[d.id]=JSON.parse(JSON.stringify(d.data()))});const first=!ready;ready=true;$("#status").textContent="";if(first||!/INPUT|SELECT/.test(document.activeElement.tagName))render()},()=>{$("#status").textContent="טעינת הנתונים נכשלה. רענן את הדף."})}catch(e){col=null;local()}})();
+
+$("#exp").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));a.download="budget-backup.json";a.click()};
+$("#imp").onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());for(const k in j){if(/^\d{4}-\d{2}$/.test(k)){data[k]=Object.assign(blank(),j[k]);m=k}}save();render();$("#status").textContent="הגיבוי נטען"}catch(x){$("#status").textContent="הקובץ לא תקין"}};
+</script></body></html>
